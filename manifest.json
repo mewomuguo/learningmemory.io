@@ -1,0 +1,20 @@
+{
+  "name": "Learning Log",
+  "short_name": "LearnLog",
+  "description": "A gentle daily learning tracker for self-paced learners. Each subject grows its own cat.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f9fc",
+  "theme_color": "#58b2dc",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

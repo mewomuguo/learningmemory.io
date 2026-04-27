@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#58b2dc" />
+<title>Learning Log</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-emoji">🐱</span>
+      <span class="brand-text" data-i18n="appTitle">Learning Log</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="langBtn" title="Language">🌐</button>
+      <button class="icon-btn" id="settingsBtn" title="Settings">⚙️</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="today" data-i18n="tabToday">Today</button>
+    <button class="tab" data-tab="camp" data-i18n="tabCamp">Pet Camp</button>
+    <button class="tab" data-tab="history" data-i18n="tabHistory">History</button>
+  </nav>
+
+  <main>
+    <!-- TODAY TAB -->
+    <section class="tab-panel active" id="tab-today">
+      <div class="streak-bar">
+        <div class="streak-item">
+          <span class="streak-icon">🔥</span>
+          <span class="streak-num" id="streakCurrent">0</span>
+          <span class="streak-label" data-i18n="streakCurrent">streak</span>
+        </div>
+        <div class="streak-item">
+          <span class="streak-icon">🏆</span>
+          <span class="streak-num" id="streakBest">0</span>
+          <span class="streak-label" data-i18n="streakBest">best</span>
+        </div>
+        <div class="streak-item">
+          <span class="streak-icon">📚</span>
+          <span class="streak-num" id="streakTotal">0</span>
+          <span class="streak-label" data-i18n="streakTotal">total days</span>
+        </div>
+        <div class="streak-item">
+          <span class="streak-icon">❄️</span>
+          <span class="streak-num" id="streakFreezes">0</span>
+          <span class="streak-label" data-i18n="streakFreezes">freezes</span>
+        </div>
+      </div>
+
+      <div class="today-header">
+        <h2 id="todayDate">—</h2>
+        <p class="hint" data-i18n="todayHint">Fill in what you learned. Skipping is OK.</p>
+      </div>
+
+      <div class="subjects-grid" id="subjectsGrid"></div>
+
+      <div class="save-row">
+        <button class="primary-btn" id="saveBtn" data-i18n="saveBtn">Save & Feed Cats 🐾</button>
+      </div>
+
+      <div class="save-feedback" id="saveFeedback" hidden></div>
+    </section>
+
+    <!-- CAMP TAB -->
+    <section class="tab-panel" id="tab-camp">
+      <h2 class="section-title">🏕️ <span data-i18n="campTitle">My Cat Camp</span></h2>
+      <p class="hint" data-i18n="campHint">Each cat grows when you feed it. Skipping a day never makes it shrink.</p>
+      <div class="camp-grid" id="campGrid"></div>
+    </section>
+
+    <!-- HISTORY TAB -->
+    <section class="tab-panel" id="tab-history">
+      <h2 class="section-title">📅 <span data-i18n="historyTitle">History</span></h2>
+      <div class="history-controls">
+        <button class="secondary-btn" id="exportMonthBtn" data-i18n="exportMonth">Export this month</button>
+        <button class="secondary-btn" id="exportAllBtn" data-i18n="exportAll">Export all</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </section>
+  </main>
+
+  <!-- Subject Detail Modal -->
+  <div class="modal" id="subjectModal" hidden>
+    <div class="modal-content">
+      <header class="modal-header">
+        <span class="modal-icon" id="subjectModalIcon">🐱</span>
+        <h3 id="subjectModalTitle">—</h3>
+        <button class="icon-btn close-btn" id="subjectModalClose">✕</button>
+      </header>
+      <div class="modal-body">
+        <textarea id="subjectModalText" rows="6" data-i18n-placeholder="subjectInputPlaceholder"></textarea>
+        <label class="minutes-row">
+          <span data-i18n="minutesLabel">Minutes (optional):</span>
+          <input type="number" id="subjectModalMinutes" min="0" max="999" />
+        </label>
+      </div>
+      <footer class="modal-footer">
+        <button class="ghost-btn" id="subjectModalClear" data-i18n="clearBtn">Clear</button>
+        <button class="primary-btn" id="subjectModalSave" data-i18n="okBtn">OK</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- State Modal (mood) -->
+  <div class="modal" id="stateModal" hidden>
+    <div class="modal-content">
+      <header class="modal-header">
+        <span class="modal-icon">🐱</span>
+        <h3 data-i18n="stateTitle">Today's State</h3>
+        <button class="icon-btn close-btn" id="stateModalClose">✕</button>
+      </header>
+      <div class="modal-body">
+        <div class="mood-row">
+          <button class="mood-btn" data-mood="good">😊</button>
+          <button class="mood-btn" data-mood="ok">😐</button>
+          <button class="mood-btn" data-mood="hard">😣</button>
+        </div>
+        <textarea id="stateModalNote" rows="3" data-i18n-placeholder="stateNotePlaceholder"></textarea>
+      </div>
+      <footer class="modal-footer">
+        <button class="ghost-btn" id="stateModalClear" data-i18n="clearBtn">Clear</button>
+        <button class="primary-btn" id="stateModalSave" data-i18n="okBtn">OK</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal" id="settingsModal" hidden>
+    <div class="modal-content wide">
+      <header class="modal-header">
+        <h3>⚙️ <span data-i18n="settingsTitle">Settings</span></h3>
+        <button class="icon-btn close-btn" id="settingsModalClose">✕</button>
+      </header>
+      <div class="modal-body">
+        <h4 data-i18n="settingsLangSection">Language</h4>
+        <div class="lang-row">
+          <button class="lang-btn" data-lang="en">English</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+
+        <h4 data-i18n="settingsSubjectsSection">Subjects & Cats</h4>
+        <p class="hint" data-i18n="settingsSubjectsHint">Add new subjects as your interests change. Pause subjects you don't currently focus on — your cat keeps its progress.</p>
+        <div class="subjects-list" id="subjectsList"></div>
+        <button class="secondary-btn" id="addSubjectBtn">+ <span data-i18n="addSubject">Add Subject</span></button>
+
+        <h4 data-i18n="settingsDataSection">Data</h4>
+        <div class="lang-row">
+          <button class="secondary-btn" id="exportJsonBtn" data-i18n="exportData">Export Backup (JSON)</button>
+          <button class="secondary-btn" id="importJsonBtn" data-i18n="importData">Import Backup</button>
+          <input type="file" id="importJsonInput" accept="application/json" hidden />
+        </div>
+        <button class="danger-btn" id="resetBtn" data-i18n="resetData">Reset All Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subject Editor Modal -->
+  <div class="modal" id="subjectEditModal" hidden>
+    <div class="modal-content">
+      <header class="modal-header">
+        <h3 id="subjectEditTitle" data-i18n="addSubject">Add Subject</h3>
+        <button class="icon-btn close-btn" id="subjectEditClose">✕</button>
+      </header>
+      <div class="modal-body">
+        <label class="form-row">
+          <span data-i18n="subjectNameEn">Name (English)</span>
+          <input type="text" id="editNameEn" />
+        </label>
+        <label class="form-row">
+          <span data-i18n="subjectNameZh">Name (中文)</span>
+          <input type="text" id="editNameZh" />
+        </label>
+        <label class="form-row">
+          <span data-i18n="subjectFood">Food emoji</span>
+          <input type="text" id="editFood" maxlength="4" />
+        </label>
+        <div class="form-row">
+          <span data-i18n="subjectCat">Pick a cat</span>
+          <div class="breed-picker" id="breedPicker"></div>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button class="danger-btn" id="subjectEditDelete" data-i18n="deleteBtn" hidden>Delete</button>
+        <button class="ghost-btn" id="subjectEditPause" data-i18n="pauseBtn" hidden>Pause</button>
+        <button class="primary-btn" id="subjectEditSave" data-i18n="saveBtn2">Save</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Cat Detail Modal -->
+  <div class="modal" id="catDetailModal" hidden>
+    <div class="modal-content">
+      <header class="modal-header">
+        <h3 id="catDetailTitle">—</h3>
+        <button class="icon-btn close-btn" id="catDetailClose">✕</button>
+      </header>
+      <div class="modal-body" id="catDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- Generic Confirm Modal -->
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-content small">
+      <div class="modal-body">
+        <p id="confirmMessage">—</p>
+      </div>
+      <footer class="modal-footer">
+        <button class="ghost-btn" id="confirmCancel" data-i18n="cancelBtn">Cancel</button>
+        <button class="danger-btn" id="confirmOk" data-i18n="okBtn">OK</button>
+      </footer>
+    </div>
+  </div>
+
+</div>
+
+<script src="app.js?v=4"></script>
+</body>
+</html>
