@@ -1,5 +1,5 @@
 /* Learning Log Service Worker — offline-first cache */
-const CACHE = 'learning-log-v4-sora-sky';
+const CACHE = 'learning-log-v5-autosave';
 const ASSETS = [
   './',
   './index.html',

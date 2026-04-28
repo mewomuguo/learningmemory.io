@@ -662,7 +662,9 @@ function saveSubjectModal() {
     draft.logs[activeSubject.id] = { text, minutes };
   }
   closeSubjectModal();
-  renderToday();
+  // Auto-save so the cat actually hatches when the user fills a card.
+  // The big "Save & Feed Cats" button stays as a celebration trigger.
+  saveDay(true);
 }
 
 function clearSubjectModal() {
@@ -694,7 +696,8 @@ function saveStateModal() {
     draft.state = { mood, note };
   }
   closeStateModal();
-  renderToday();
+  // Auto-save so the State (Calico) cat actually hatches.
+  saveDay(true);
 }
 
 function clearStateModal() {
@@ -703,31 +706,45 @@ function clearStateModal() {
 }
 
 /* ---------- Save the day (commit draft) ---------- */
-function saveDay() {
+/* `silent`: called from a modal OK press → skip flash/bounce.
+   The cat hatching in-place is feedback enough; the big Save button is the celebration trigger. */
+function saveDay(silent = false) {
   const today = todayStr();
   const hasContent =
     Object.keys(draft.logs).length > 0 || draft.state;
 
   if (!hasContent) {
-    flash(t('saveSuccessNoFeed'));
+    // User cleared everything — remove today's entry to keep state consistent
+    if (state.entries[today]) {
+      delete state.entries[today];
+      saveState();
+      renderToday();
+    }
+    if (!silent) flash(t('saveSuccessNoFeed'));
     return;
   }
 
-  // Determine which subjects are NEWLY fed today (not previously in entry today)
-  const prevEntry = state.entries[today] || { logs: {}, state: null };
+  // Determine which subjects are NEWLY fed today (not previously in entry today).
+  // IMPORTANT: deep-clone the snapshot so it doesn't share references with draft.
+  // (Previously, draft.logs and state.entries[today].logs were the same object,
+  //  so mutating draft would retroactively change "prev", breaking newlyFed.)
+  const prevSaved = state.entries[today]
+    ? JSON.parse(JSON.stringify(state.entries[today]))
+    : { logs: {}, state: null };
   const newlyFed = [];
   Object.keys(draft.logs).forEach((subjId) => {
     const cur = draft.logs[subjId];
     if (!cur || (!cur.text && cur.minutes == null)) return;
-    if (!prevEntry.logs[subjId] || (!prevEntry.logs[subjId].text && prevEntry.logs[subjId].minutes == null)) {
+    const prev = prevSaved.logs[subjId];
+    if (!prev || (!prev.text && prev.minutes == null)) {
       newlyFed.push(subjId);
     }
   });
 
-  // Save entry
+  // Save entry — deep-clone draft so future mutations don't alias the saved snapshot.
   state.entries[today] = {
-    logs: draft.logs,
-    state: draft.state,
+    logs: JSON.parse(JSON.stringify(draft.logs)),
+    state: draft.state ? JSON.parse(JSON.stringify(draft.state)) : null,
     savedAt: new Date().toISOString(),
   };
 
@@ -748,7 +765,7 @@ function saveDay() {
   });
 
   // Update streak (treat any saved-with-content day as a "log day")
-  const isFirstSaveToday = !prevEntry || (Object.keys(prevEntry.logs || {}).length === 0 && !prevEntry.state);
+  const isFirstSaveToday = !prevSaved || (Object.keys(prevSaved.logs || {}).length === 0 && !prevSaved.state);
   let freezeUsed = false;
   if (isFirstSaveToday) {
     if (!state.streak.lastLogDate) {
@@ -790,6 +807,8 @@ function saveDay() {
 
   saveState();
   renderToday();
+
+  if (silent) return;
 
   // Animate cats that got fed
   setTimeout(() => {
