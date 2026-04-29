@@ -1,5 +1,5 @@
 /* Learning Log Service Worker — offline-first cache */
-const CACHE = 'learning-log-v5-autosave';
+const CACHE = 'learning-log-v8-state-feeds-cat';
 const ASSETS = [
   './',
   './index.html',

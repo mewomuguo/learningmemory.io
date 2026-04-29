@@ -1040,3 +1040,46 @@ h4 {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--sora-light);
 }
+
+/* ---------- Import MD preview ---------- */
+.import-preview {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--sora-mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+  max-height: 280px;
+  overflow-y: auto;
+}
+.import-preview .import-stat {
+  margin-bottom: 6px;
+}
+.import-preview strong {
+  color: var(--ink);
+}
+.import-preview .import-list {
+  margin: 4px 0 10px;
+  padding-left: 22px;
+}
+.import-preview .import-list li {
+  margin: 2px 0;
+}
+.import-preview .import-warn {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgba(232, 162, 58, 0.12);
+  border: 1px solid rgba(232, 162, 58, 0.4);
+  border-radius: var(--radius-sm);
+  color: var(--warn);
+}
+.import-preview .import-error {
+  color: var(--bad);
+  font-weight: 500;
+}
+#importMdText {
+  margin-top: 10px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}

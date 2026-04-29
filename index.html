@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icon.svg" />
-<link rel="stylesheet" href="style.css?v=5" />
+<link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
 <div id="app">
@@ -153,6 +153,9 @@
 
         <h4 data-i18n="settingsDataSection">Data</h4>
         <div class="lang-row">
+          <button class="secondary-btn" id="importMdBtn">📥 <span data-i18n="importPastRecords">Import Past Records (MD)</span></button>
+        </div>
+        <div class="lang-row">
           <button class="secondary-btn" id="exportJsonBtn" data-i18n="exportData">Export Backup (JSON)</button>
           <button class="secondary-btn" id="importJsonBtn" data-i18n="importData">Import Backup</button>
           <input type="file" id="importJsonInput" accept="application/json" hidden />
@@ -206,6 +209,30 @@
     </div>
   </div>
 
+  <!-- Import Past Records (MD) Modal -->
+  <div class="modal" id="importMdModal" hidden>
+    <div class="modal-content wide">
+      <header class="modal-header">
+        <span class="modal-icon">📥</span>
+        <h3 data-i18n="importTitle">Import Past Records</h3>
+        <button class="icon-btn close-btn" id="importMdClose">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="hint" data-i18n="importHint">Paste exported MD or upload a .md file. Duplicate dates merge.</p>
+        <div class="lang-row">
+          <button class="secondary-btn" id="importFileBtn">📄 <span data-i18n="importFile">Upload .md file</span></button>
+          <input type="file" id="importFileInput" accept=".md,text/markdown,text/plain" hidden />
+        </div>
+        <textarea id="importMdText" rows="10" data-i18n-placeholder="importPlaceholder"></textarea>
+        <div id="importPreview" class="import-preview" hidden></div>
+      </div>
+      <footer class="modal-footer">
+        <button class="ghost-btn" id="importParseBtn" data-i18n="parseBtn">Parse</button>
+        <button class="primary-btn" id="importApplyBtn" data-i18n="applyImport" hidden>Apply Import</button>
+      </footer>
+    </div>
+  </div>
+
   <!-- Generic Confirm Modal -->
   <div class="modal" id="confirmModal" hidden>
     <div class="modal-content small">
@@ -221,6 +248,6 @@
 
 </div>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

@@ -80,6 +80,22 @@ const I18N = {
     petsFed: 'Pets fed today',
     notFedToday: 'Not fed today',
     fedToday: 'Fed today',
+    importPastRecords: 'Import Past Records (MD)',
+    importTitle: 'Import Past Records',
+    importHint: 'Paste exported MD or upload a .md file. Duplicate dates merge — imported entries replace same-subject content.',
+    importFile: 'Upload .md file',
+    importPlaceholder: 'Paste exported markdown here…',
+    parseBtn: 'Parse',
+    applyImport: 'Apply Import',
+    daysFound: '{n} days parsed',
+    datesNew: '{n} new dates will be added',
+    datesMerge: '{n} dates will merge with existing',
+    subjectsAffected: 'Cats fed',
+    unmatchedSubjects: 'Unmatched subjects (skipped)',
+    parseErrors: 'Errors',
+    emptyImport: 'No content to import. Paste MD or upload a file.',
+    nothingParsed: 'No valid days found. Check the format.',
+    importedSuccess: '✅ Imported {n} day(s). Cats and streak updated.',
   },
   zh: {
     appTitle: '學習紀錄',
@@ -151,6 +167,22 @@ const I18N = {
     petsFed: '今天餵了',
     notFedToday: '今天沒餵',
     fedToday: '今天餵過了',
+    importPastRecords: '匯入過去紀錄 (MD)',
+    importTitle: '匯入過去紀錄',
+    importHint: '貼上匯出的 MD 或上傳 .md 檔。重複日期會合併，匯入的內容會覆蓋同一科目。',
+    importFile: '上傳 .md 檔',
+    importPlaceholder: '把匯出的 markdown 貼在這裡…',
+    parseBtn: '解析',
+    applyImport: '套用匯入',
+    daysFound: '解析到 {n} 天',
+    datesNew: '{n} 天會新增',
+    datesMerge: '{n} 天會與現有合併',
+    subjectsAffected: '餵到的貓咪',
+    unmatchedSubjects: '對不到科目（已略過）',
+    parseErrors: '錯誤',
+    emptyImport: '沒有可匯入的內容。請貼上 MD 或上傳檔案。',
+    nothingParsed: '沒有解析到有效日期。請檢查格式。',
+    importedSuccess: '✅ 匯入 {n} 天。貓咪與連續天數已更新。',
   },
 };
 
@@ -740,6 +772,14 @@ function saveDay(silent = false) {
       newlyFed.push(subjId);
     }
   });
+  // Also feed the State subject (Calico) when draft.state is filled.
+  // (state lives in draft.state, not draft.logs, so the loop above misses it.)
+  const stateSubj = state.subjects.find((s) => s.isState);
+  if (stateSubj && draft.state && (draft.state.mood || draft.state.note)) {
+    const prevS = prevSaved.state;
+    const wasFilled = prevS && (prevS.mood || prevS.note);
+    if (!wasFilled) newlyFed.push(stateSubj.id);
+  }
 
   // Save entry — deep-clone draft so future mutations don't alias the saved snapshot.
   state.entries[today] = {
@@ -759,9 +799,11 @@ function saveDay(silent = false) {
       ps.lastFedDate = today;
       if (!ps.firstFedDate) ps.firstFedDate = today;
     }
-    const minutes = draft.logs[subjId].minutes;
+    // State subject has no minutes; regular subjects pull from draft.logs.
+    const isStateFeed = stateSubj && subjId === stateSubj.id;
+    const minutes = isStateFeed ? 0 : (draft.logs[subjId]?.minutes || 0);
     ps.history = ps.history || [];
-    ps.history.push({ date: today, minutes: minutes || 0 });
+    ps.history.push({ date: today, minutes });
   });
 
   // Update streak (treat any saved-with-content day as a "log day")
@@ -1236,6 +1278,311 @@ function resetAllData() {
   });
 }
 
+/* ---------- Import past records (MD) ---------- */
+/* Parses MD in the app's own export format (EN or ZH).
+   Tolerant: missing minutes, missing breed annotation, extra whitespace are OK. */
+
+function _stripEmoji(s) {
+  // Remove emoji + variation selectors, keep letters/punctuation
+  return s.replace(/\p{Extended_Pictographic}/gu, '').replace(/[︎️‍]/g, '').trim();
+}
+
+function _matchSubjectFromHeader(header) {
+  // header example: "Chinese Characters 🍙  *(Chinese Li Hua)*" or "漢字 🍙"
+  const stripped = header.replace(/\*\([^)]*\)\*/g, '').trim();
+  const cleaned = _stripEmoji(stripped).replace(/\s+/g, ' ').trim();
+  const lower = cleaned.toLowerCase();
+
+  // Try exact name match (EN or ZH)
+  for (const subj of state.subjects) {
+    if (subj.nameEn && subj.nameEn.toLowerCase() === lower) return subj.id;
+    if (subj.nameZh && subj.nameZh === cleaned) return subj.id;
+  }
+  // Try emoji food match
+  const m = stripped.match(/\p{Extended_Pictographic}/u);
+  if (m) {
+    const emoji = m[0];
+    for (const subj of state.subjects) {
+      if (subj.food === emoji) return subj.id;
+    }
+  }
+  // Try partial / contained match (helps with localized names, deep-dive ⭐ etc.)
+  for (const subj of state.subjects) {
+    const en = (subj.nameEn || '').toLowerCase();
+    const zh = subj.nameZh || '';
+    if (en && (lower.includes(en) || en.includes(lower))) return subj.id;
+    if (zh && (cleaned.includes(zh) || zh.includes(cleaned))) return subj.id;
+  }
+  return null;
+}
+
+function parseImportMd(md) {
+  const result = { days: [], errors: [], unmatchedSubjects: new Set() };
+  if (!md) return result;
+  md = md.replace(/\r\n/g, '\n');
+
+  // Split by date headers (works for EN and ZH titles)
+  const dayBlocks = md.split(/^# (?:Learning Log|學習紀錄)\s*[—\-–]\s*/m);
+  // First block is preamble before any header — ignore
+  for (let i = 1; i < dayBlocks.length; i++) {
+    const block = dayBlocks[i];
+    const firstLineEnd = block.indexOf('\n');
+    const firstLine = firstLineEnd >= 0 ? block.slice(0, firstLineEnd) : block;
+    const dateMatch = firstLine.match(/(\d{4}-\d{2}-\d{2})/);
+    if (!dateMatch) {
+      result.errors.push(`Block ${i}: no date found`);
+      continue;
+    }
+    const date = dateMatch[1];
+    const day = { date, logs: {}, state: null };
+    const body = firstLineEnd >= 0 ? block.slice(firstLineEnd + 1) : '';
+
+    // State line: **State:** or **今日狀態:** ...
+    const stateMatch = body.match(/^\*\*(?:State|今日狀態)[:：]\*\*\s*(.+)$/m);
+    if (stateMatch) {
+      const line = stateMatch[1].trim();
+      let mood = null;
+      if (line.includes('😊')) mood = 'good';
+      else if (line.includes('😐')) mood = 'ok';
+      else if (line.includes('😣')) mood = 'hard';
+      let note = '';
+      const sep = line.indexOf('·');
+      if (sep >= 0) note = line.slice(sep + 1).trim();
+      if (mood || note) day.state = { mood, note };
+    }
+
+    // Subject sections — split by ## headers
+    const subjBlocks = body.split(/^## /m);
+    for (let j = 1; j < subjBlocks.length; j++) {
+      const sb = subjBlocks[j];
+      const newlineIdx = sb.indexOf('\n');
+      const header = newlineIdx >= 0 ? sb.slice(0, newlineIdx) : sb;
+      let section = newlineIdx >= 0 ? sb.slice(newlineIdx + 1) : '';
+
+      // Stop at separator/footer
+      const stopMatch = section.match(/\n?(---|\*Pets fed today|\*今天餵了)/);
+      if (stopMatch) section = section.slice(0, stopMatch.index);
+
+      // Extract minutes line if present (italic, last)
+      let minutes = null;
+      const minMatch = section.match(/\n?\s*\*(\d+)\s*(?:min|minutes|分鐘)\*\s*$/);
+      if (minMatch) {
+        minutes = parseInt(minMatch[1], 10);
+        section = section.slice(0, minMatch.index);
+      }
+
+      const text = section.trim();
+      const subjId = _matchSubjectFromHeader(header);
+      if (!subjId) {
+        result.unmatchedSubjects.add(_stripEmoji(header).replace(/\*\([^)]*\)\*/g, '').trim());
+        continue;
+      }
+      if (!text && minutes == null) continue;
+      day.logs[subjId] = { text, minutes };
+    }
+    result.days.push(day);
+  }
+  return result;
+}
+
+/* Recalc petStats from state.entries (full rebuild) */
+function recalcPetStatsFromEntries() {
+  const stats = {};
+  const stateSubj = state.subjects.find((s) => s.isState);
+  const bump = (subjId, date, minutes) => {
+    if (!stats[subjId]) {
+      stats[subjId] = { fedDays: 0, lastFedDate: null, firstFedDate: date, history: [] };
+    }
+    const ps = stats[subjId];
+    if (ps.lastFedDate !== date) {
+      ps.fedDays += 1;
+      ps.lastFedDate = date;
+    }
+    if (!ps.firstFedDate || date < ps.firstFedDate) ps.firstFedDate = date;
+    ps.history.push({ date, minutes: minutes || 0 });
+  };
+  Object.keys(state.entries).sort().forEach((date) => {
+    const entry = state.entries[date];
+    // Regular subject logs
+    Object.entries(entry.logs || {}).forEach(([subjId, log]) => {
+      if (!log || (!log.text && (log.minutes == null || log.minutes === ''))) return;
+      bump(subjId, date, log.minutes);
+    });
+    // State subject (mood/note) — feeds the Calico cat
+    if (stateSubj && entry.state && (entry.state.mood || entry.state.note)) {
+      bump(stateSubj.id, date, 0);
+    }
+  });
+  state.petStats = stats;
+}
+
+/* Recalc streak from state.entries (full rebuild). Preserves freezes. */
+function recalcStreakFromEntries() {
+  const dates = Object.keys(state.entries)
+    .filter((d) => {
+      const e = state.entries[d];
+      return e && (Object.keys(e.logs || {}).length > 0 || e.state);
+    })
+    .sort();
+  if (dates.length === 0) {
+    state.streak = { current: 0, best: 0, total: 0, lastLogDate: null };
+    return;
+  }
+  // best: longest run of consecutive dates anywhere
+  let best = 1, run = 1;
+  for (let i = 1; i < dates.length; i++) {
+    if (daysBetween(dates[i - 1], dates[i]) === 1) {
+      run++;
+      if (run > best) best = run;
+    } else {
+      run = 1;
+    }
+  }
+  // current: consecutive run ending at latest date
+  let cur = 1;
+  for (let i = dates.length - 2; i >= 0; i--) {
+    if (daysBetween(dates[i], dates[i + 1]) === 1) cur++;
+    else break;
+  }
+  state.streak = {
+    current: cur,
+    best: Math.max(best, state.streak.best || 0),
+    total: dates.length,
+    lastLogDate: dates[dates.length - 1],
+  };
+}
+
+function applyImportMd(parsed) {
+  let merged = 0;
+  let added = 0;
+  parsed.days.forEach((day) => {
+    if (state.entries[day.date]) {
+      // Merge logs — imported wins for same subject
+      state.entries[day.date].logs = {
+        ...(state.entries[day.date].logs || {}),
+        ...day.logs,
+      };
+      // Imported state wins if present
+      if (day.state) state.entries[day.date].state = day.state;
+      merged++;
+    } else {
+      state.entries[day.date] = {
+        logs: day.logs,
+        state: day.state,
+        savedAt: new Date().toISOString(),
+      };
+      added++;
+    }
+  });
+
+  // Full rebuild of derived data
+  recalcPetStatsFromEntries();
+  recalcStreakFromEntries();
+  saveState();
+
+  return { merged, added };
+}
+
+/* ---------- Import MD UI ---------- */
+let _importParsedCache = null;
+
+function openImportMdModal() {
+  $('#importMdText').value = '';
+  $('#importPreview').hidden = true;
+  $('#importPreview').innerHTML = '';
+  $('#importApplyBtn').hidden = true;
+  _importParsedCache = null;
+  showModal('#importMdModal');
+}
+
+function handleImportFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    $('#importMdText').value = reader.result;
+    parseImportInput();
+  };
+  reader.readAsText(file);
+}
+
+function parseImportInput() {
+  const md = $('#importMdText').value.trim();
+  const preview = $('#importPreview');
+  if (!md) {
+    preview.hidden = false;
+    preview.innerHTML = `<div class="import-error">${t('emptyImport')}</div>`;
+    $('#importApplyBtn').hidden = true;
+    _importParsedCache = null;
+    return;
+  }
+  const parsed = parseImportMd(md);
+  _importParsedCache = parsed;
+  if (parsed.days.length === 0) {
+    preview.hidden = false;
+    preview.innerHTML = `<div class="import-error">${t('nothingParsed')}</div>`;
+    $('#importApplyBtn').hidden = true;
+    return;
+  }
+
+  // Build preview
+  let mergeCount = 0;
+  let addCount = 0;
+  const subjBumps = {};
+  parsed.days.forEach((d) => {
+    if (state.entries[d.date]) mergeCount++;
+    else addCount++;
+    Object.keys(d.logs).forEach((sid) => {
+      subjBumps[sid] = (subjBumps[sid] || 0) + 1;
+    });
+  });
+
+  const lines = [];
+  lines.push(`<div class="import-stat"><strong>${t('daysFound').replace('{n}', parsed.days.length)}</strong></div>`);
+  lines.push(`<div class="import-stat">${t('datesNew').replace('{n}', addCount)}</div>`);
+  lines.push(`<div class="import-stat">${t('datesMerge').replace('{n}', mergeCount)}</div>`);
+
+  // Subjects affected
+  const sortedSubjs = Object.entries(subjBumps).sort((a, b) => b[1] - a[1]);
+  if (sortedSubjs.length > 0) {
+    const subjLines = sortedSubjs.map(([sid, n]) => {
+      const subj = state.subjects.find((s) => s.id === sid);
+      const name = subj ? (state.lang === 'zh' ? subj.nameZh : subj.nameEn) : sid;
+      return `<li>${subj?.food || ''} ${name}: +${n}</li>`;
+    });
+    lines.push(`<div class="import-stat"><strong>${t('subjectsAffected')}:</strong></div>`);
+    lines.push(`<ul class="import-list">${subjLines.join('')}</ul>`);
+  }
+
+  if (parsed.unmatchedSubjects && parsed.unmatchedSubjects.size > 0) {
+    const items = [...parsed.unmatchedSubjects].map((s) => `<li>${s}</li>`).join('');
+    lines.push(`<div class="import-warn"><strong>${t('unmatchedSubjects')}:</strong><ul class="import-list">${items}</ul></div>`);
+  }
+
+  if (parsed.errors.length > 0) {
+    lines.push(`<div class="import-warn"><strong>${t('parseErrors')}</strong><ul class="import-list">${parsed.errors.map((e) => `<li>${e}</li>`).join('')}</ul></div>`);
+  }
+
+  preview.hidden = false;
+  preview.innerHTML = lines.join('');
+  $('#importApplyBtn').hidden = false;
+}
+
+function applyImport() {
+  if (!_importParsedCache || _importParsedCache.days.length === 0) return;
+  const result = applyImportMd(_importParsedCache);
+  hideModal('#importMdModal');
+  ensureDraftFromToday();
+  renderToday();
+  renderCamp();
+  renderHistory();
+  flash(
+    t('importedSuccess')
+      .replace('{n}', result.added + result.merged)
+      .replace('{added}', result.added)
+      .replace('{merged}', result.merged)
+  );
+  _importParsedCache = null;
+}
+
 /* ---------- Wire up ---------- */
 function initEvents() {
   $('#langBtn').addEventListener('click', () => {
@@ -1302,6 +1649,16 @@ function initEvents() {
     if (e.target.files[0]) importJsonFile(e.target.files[0]);
   });
   $('#resetBtn').addEventListener('click', resetAllData);
+
+  // Import past records (MD)
+  $('#importMdBtn').addEventListener('click', openImportMdModal);
+  $('#importMdClose').addEventListener('click', () => hideModal('#importMdModal'));
+  $('#importParseBtn').addEventListener('click', parseImportInput);
+  $('#importApplyBtn').addEventListener('click', applyImport);
+  $('#importFileBtn').addEventListener('click', () => $('#importFileInput').click());
+  $('#importFileInput').addEventListener('change', (e) => {
+    if (e.target.files[0]) handleImportFile(e.target.files[0]);
+  });
 
   // Confirm modal
   $('#confirmOk').addEventListener('click', confirmOk);
